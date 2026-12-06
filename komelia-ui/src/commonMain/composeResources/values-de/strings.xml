@@ -1,3 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="home_filter_all">Alles</string>
+    <string name="home_filter_default_keep_reading">Weiterlesen</string>
+    <string name="home_filter_default_recently_realeased_books">Kürzlich erschienene Bücher</string>
+    <string name="home_filter_default_recently_added_books">Kürzlich hinzugefügte Bücher</string>
+    <string name="home_filter_default_recently_added_series">Kürzlich hinzugefügte Serien</string>
+    <string name="home_filter_default_recently_updated_series">Kürzlich aktualisierte Serien</string>
+    <string name="home_filter_default_recently_read_books">Kürzlich gelesene Bücher</string>
+    <string name="home_filter_edit">Bearbeiten</string>
+    <string name="home_filter_edit_done">Fertig</string>
+    <string name="home_filter_delete">Löschen</string>
+    <string name="home_filter_reset_to_default">auf Standardwerte zurücksetzen</string>
+    <string name="home_filter_reset_to_default_confirm">Startbildschirmfilter auf Standartwerte zurücksetzen?</string>
+    <string name="home_filter_add_filter">Filter hinzufügen</string>
+    <string name="home_filter_add_condition">Bedingung hinzufügen</string>
+    <string name="home_filter_label">Bezeichnung</string>
+    <string name="home_filter_condition">Bedingung</string>
+    <string name="home_filter_operator">Operator</string>
+    <string name="home_filter_any">Jedes</string>
+    <string name="home_filter_true">Wahr</string>
+    <string name="home_filter_false">Falsch</string>
+    <string name="home_filter_value">Wert</string>
+    <string name="home_filter_selected">ausgewählt</string>
+    <string name="home_filter_type">Typ</string>
+    <string name="home_filter_tag">Markierung</string>
+    <string name="home_filter_role">Rolle</string>
+    <string name="home_filter_author">Autor</string>
+    <string name="home_filter_days">Tage</string>
+    <string name="home_filter_sort">Sortieren</string>
+    <string name="home_filter_sort_direction">Richtung</string>
+    <string name="home_filter_limit">Grenzwert</string>
+    <string name="home_filter_series">Serie</string>
+    <string name="home_filter_number">Nummer</string>
+    <string name="home_filter_readlist">Leseliste</string>
+    <string name="home_filter_genre">Genre</string>
+    <string name="home_filter_language">Sprache</string>
+    <string name="home_filter_publisher">Herausgeber</string>
+    <string name="home_filter_age">Alter</string>
+    <string name="home_filter_collection">Kollektion</string>
+    <string name="home_filter_datepicker_ok">OK</string>
+    <string name="home_filter_datepicker_canel">Abbrechen</string>
+    <string name="library_analyze">Analysieren</string>
+    <string name="library_analyze_confirm_title">Bibliothek analysieren</string>
 </resources>
