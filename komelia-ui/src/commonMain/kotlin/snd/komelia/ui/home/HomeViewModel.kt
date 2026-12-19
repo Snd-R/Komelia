@@ -25,6 +25,7 @@ import snd.komelia.homefilters.HomeScreenFilter
 import snd.komelia.homefilters.HomeScreenFilterRepository
 import snd.komelia.homefilters.SeriesHomeScreenFilter
 import snd.komelia.komga.api.KomgaBookApi
+import snd.komelia.komga.api.KomgaReadListApi
 import snd.komelia.komga.api.KomgaSeriesApi
 import snd.komelia.offline.tasks.OfflineTaskEmitter
 import snd.komelia.ui.LoadState
@@ -46,6 +47,7 @@ private val logger = KotlinLogging.logger { }
 class HomeViewModel(
     private val seriesApi: KomgaSeriesApi,
     private val bookApi: KomgaBookApi,
+    private val readListApi: KomgaReadListApi,
     private val appNotifications: AppNotifications,
     private val komgaEvents: SharedFlow<KomgaEvent>,
     private val filterRepository: HomeScreenFilterRepository,
@@ -99,6 +101,15 @@ class HomeViewModel(
                 ).content
 
                 BookFilterData(books = books, filter = filter)
+            }
+
+            is BooksHomeScreenFilter.ContinueReadLists -> {
+                val continuations = getReadListContinuations(bookApi, readListApi, filter.pageSize)
+                BookFilterData(
+                    books = continuations.map { it.book },
+                    filter = filter,
+                    readListContext = continuations.associate { it.book.id to it.readListId },
+                )
             }
 
             is BooksHomeScreenFilter.OnDeck -> {

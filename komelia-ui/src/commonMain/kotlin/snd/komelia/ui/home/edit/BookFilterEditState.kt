@@ -23,6 +23,7 @@ import snd.komelia.komga.api.KomgaBookApi
 import snd.komelia.komga.api.KomgaReadListApi
 import snd.komelia.komga.api.KomgaSeriesApi
 import snd.komelia.komga.api.model.KomeliaBook
+import snd.komelia.ui.home.getReadListContinuations
 import snd.komga.client.book.KomgaBookSearch
 import snd.komga.client.common.KomgaPageRequest
 import snd.komga.client.common.KomgaSort
@@ -65,6 +66,15 @@ class BookFilterEditState(
                     initial = initial,
                     initialBooks = initialBooks,
                 )
+
+                is BooksHomeScreenFilter.ContinueReadLists -> BookContinueReadListsFilterState(
+                    bookApi = bookApi,
+                    readListApi = readListApi,
+                    appNotifications = appNotifications,
+                    coroutineScope = coroutineScope,
+                    initial = initial,
+                    initialBooks = initialBooks,
+                )
             }
         } ?: BookCustomFilterState(
             seriesApi = seriesApi,
@@ -87,6 +97,7 @@ class BookFilterEditState(
         when (it) {
             is BookCustomFilterState -> FilterType.Custom
             is BookOnDeckFilterState -> FilterType.OnDeck
+            is BookContinueReadListsFilterState -> FilterType.ContinueReadLists
         }
     }.stateIn(coroutineScope, SharingStarted.Eagerly, FilterType.Custom)
 
@@ -104,6 +115,12 @@ class BookFilterEditState(
             )
 
             is BookOnDeckFilterState -> BooksHomeScreenFilter.OnDeck(
+                order = order,
+                label = label.value,
+                pageSize = editState.pageSize.value
+            )
+
+            is BookContinueReadListsFilterState -> BooksHomeScreenFilter.ContinueReadLists(
                 order = order,
                 label = label.value,
                 pageSize = editState.pageSize.value
@@ -132,10 +149,19 @@ class BookFilterEditState(
                 initial = null,
                 initialBooks = null
             )
+
+            FilterType.ContinueReadLists -> BookContinueReadListsFilterState(
+                bookApi = bookApi,
+                readListApi = readListApi,
+                appNotifications = appNotifications,
+                coroutineScope = coroutineScope,
+                initial = null,
+                initialBooks = null
+            )
         }
     }
 
-    enum class FilterType { Custom, OnDeck }
+    enum class FilterType { Custom, OnDeck, ContinueReadLists }
 }
 
 sealed interface BookFilterStateType {
@@ -179,6 +205,33 @@ class BookOnDeckFilterState(
 
     fun close() {
         coroutineScope.cancel()
+    }
+}
+
+class BookContinueReadListsFilterState(
+    private val bookApi: KomgaBookApi,
+    private val readListApi: KomgaReadListApi,
+    private val appNotifications: AppNotifications,
+    private val coroutineScope: CoroutineScope,
+    initial: BooksHomeScreenFilter.ContinueReadLists?,
+    initialBooks: List<KomeliaBook>?,
+) : BookFilterStateType {
+    val pageSize = MutableStateFlow(initial?.pageSize ?: 20)
+    override val books = MutableStateFlow(initialBooks ?: emptyList())
+
+    init {
+        val dropped = if (initial != null) pageSize.drop(1) else pageSize
+        dropped.onEach { books.value = getBooks(it) }.launchIn(coroutineScope)
+    }
+
+    fun onPageSizeChange(pageSize: Int) {
+        this.pageSize.value = pageSize
+    }
+
+    private suspend fun getBooks(pageSize: Int): List<KomeliaBook> {
+        return appNotifications.runCatchingToNotifications {
+            getReadListContinuations(bookApi, readListApi, pageSize).map { it.book }
+        }.getOrDefault(emptyList())
     }
 }
 

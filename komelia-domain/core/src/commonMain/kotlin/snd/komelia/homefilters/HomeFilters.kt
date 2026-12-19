@@ -69,6 +69,20 @@ sealed interface BooksHomeScreenFilter : HomeScreenFilter {
         override fun withOrder(newOrder: Int) = this.copy(order = newOrder)
     }
 
+    /**
+     * For every read list the user has recently been reading, the next unread (or in progress) book of that list.
+     * Books opened from this filter keep the read list as their reading context.
+     */
+    @Serializable
+    @SerialName("io.github.snd_r.komelia.ui.home.BooksHomeScreenFilter.ContinueReadLists")
+    data class ContinueReadLists(
+        override val order: Int,
+        override val label: String,
+        val pageSize: Int,
+    ) : BooksHomeScreenFilter {
+        override fun withOrder(newOrder: Int) = this.copy(order = newOrder)
+    }
+
     @Serializable
     @SerialName("io.github.snd_r.komelia.ui.home.BooksHomeScreenFilter.CustomFilter")
     data class CustomFilter(

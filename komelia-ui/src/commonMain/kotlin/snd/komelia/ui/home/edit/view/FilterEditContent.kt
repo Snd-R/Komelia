@@ -76,6 +76,7 @@ import snd.komelia.ui.common.components.LabeledEntry
 import snd.komelia.ui.dialogs.ConfirmationDialog
 import snd.komelia.ui.home.edit.BookCustomFilterState
 import snd.komelia.ui.home.edit.BookFilterEditState
+import snd.komelia.ui.home.edit.BookContinueReadListsFilterState
 import snd.komelia.ui.home.edit.BookOnDeckFilterState
 import snd.komelia.ui.home.edit.FilterEditState
 import snd.komelia.ui.home.edit.FilterEditViewModel
@@ -357,6 +358,11 @@ private fun BookFilterEditContent(state: BookFilterEditState) {
         when (filter) {
             is BookCustomFilterState -> BookConditionContent(filter)
             is BookOnDeckFilterState -> PageSizeSettingsContent(
+                pageSize = filter.pageSize.collectAsState().value,
+                onPageSizeChange = filter::onPageSizeChange
+            )
+
+            is BookContinueReadListsFilterState -> PageSizeSettingsContent(
                 pageSize = filter.pageSize.collectAsState().value,
                 onPageSizeChange = filter::onPageSizeChange
             )
