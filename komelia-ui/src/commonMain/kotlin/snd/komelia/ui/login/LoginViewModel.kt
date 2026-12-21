@@ -20,9 +20,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import kotlin.time.Duration.Companion.minutes
 import snd.komelia.AppNotifications
 import snd.komelia.KomgaAuthenticationState
 import snd.komelia.http.ApiKeyStore
+import snd.komelia.http.retryOnNetworkError
 import snd.komelia.komga.api.KomgaLibraryApi
 import snd.komelia.komga.api.KomgaUserApi
 import snd.komelia.offline.api.OfflineLibraryApi
@@ -40,6 +42,7 @@ import snd.komelia.ui.platform.PlatformType.MOBILE
 import snd.komelia.ui.platform.PlatformType.WEB_KOMF
 
 private val logger = KotlinLogging.logger { }
+private val AUTO_LOGIN_RETRY_TIMEOUT = 2.minutes
 
 class LoginViewModel(
     private val settingsRepository: CommonSettingsRepository,
@@ -158,7 +161,9 @@ class LoginViewModel(
 
     private suspend fun tryAutologin() {
         try {
-            tryLogin()
+            // The server may be unreachable for a moment at startup (VPN not up yet, network still connecting).
+            // Keep retrying network errors for a while instead of failing on the first attempt.
+            retryOnNetworkError(timeout = AUTO_LOGIN_RETRY_TIMEOUT) { tryLogin() }
         } catch (e: Throwable) {
             currentCoroutineContext().ensureActive()
             mutableState.value = LoadState.Error(e)

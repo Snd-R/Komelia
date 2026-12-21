@@ -35,6 +35,7 @@ import snd.komelia.image.ImageRect
 import snd.komelia.image.KomeliaPanelDetector
 import snd.komelia.image.ReaderImage.PageId
 import snd.komelia.image.ReaderImageResult
+import snd.komelia.ui.reader.image.common.isReusable
 import snd.komelia.onnxruntime.OnnxRuntimeException
 import snd.komelia.settings.ImageReaderSettingsRepository
 import snd.komelia.settings.model.PagedReadingDirection
@@ -409,7 +410,7 @@ class PanelsReaderState(
     private fun launchDownload(meta: PageMetadata): Deferred<PanelsPage> {
         val pageId = meta.toPageId()
         val cached = imageCache.get(pageId)
-        if (cached != null && !cached.isCancelled) return cached
+        if (cached != null && cached.isReusable { it.imageResult }) return cached
 
         val loadJob: Deferred<PanelsPage> = pageLoadScope.async {
             val imageResult = imageLoader.loadReaderImage(meta.bookId, meta.pageNumber)

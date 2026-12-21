@@ -31,6 +31,7 @@ import snd.komelia.AppNotifications
 import snd.komelia.image.BookImageLoader
 import snd.komelia.image.ReaderImage.PageId
 import snd.komelia.image.ReaderImageResult
+import snd.komelia.ui.reader.image.common.isReusable
 import snd.komelia.komga.api.model.KomeliaBook
 import snd.komelia.settings.ImageReaderSettingsRepository
 import snd.komelia.settings.model.LayoutScaleType
@@ -341,7 +342,7 @@ class PagedReaderState(
             val pageId = meta.toPageId()
             val cached = imageCache.get(pageId)
 
-            if (cached != null && !cached.isCancelled) cached
+            if (cached != null && cached.isReusable { it.imageResult }) cached
             else pageLoadScope.async {
                 val imageResult = imageLoader.loadReaderImage(meta.bookId, meta.pageNumber)
                 Page(meta, imageResult)
