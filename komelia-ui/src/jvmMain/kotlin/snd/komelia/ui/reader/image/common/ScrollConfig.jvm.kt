@@ -50,7 +50,32 @@ internal abstract class DesktopScrollConfig : ScrollConfig {
         internal set
 
     override fun isPreciseWheelScroll(event: PointerEvent): Boolean = event.isPreciseWheelRotation
+
+    // JetBrains Runtime on Windows turns touch screen input into MouseWheelEvents with non-standard scroll types
+    // (sun.awt.event.TouchEvent): TOUCH_BEGIN on finger down, TOUCH_UPDATE with the finger movement in logical
+    // pixels (previous minus current position, horizontal movement sent as a separate event with Shift down)
+    // and TOUCH_END on finger up. A tap without movement is followed by a regular mouse click.
+    // https://github.com/JetBrains/JetBrainsRuntime/blob/jbr21/src/java.desktop/windows/native/libawt/windows/awt_Component.cpp
+    override fun touchScrollPhase(event: PointerEvent): TouchScrollPhase? {
+        return when ((event.awtEventOrNull as? MouseWheelEvent)?.scrollType) {
+            JBR_TOUCH_BEGIN -> TouchScrollPhase.Begin
+            JBR_TOUCH_UPDATE -> TouchScrollPhase.Update
+            JBR_TOUCH_END -> TouchScrollPhase.End
+            else -> null
+        }
+    }
+
+    override fun Density.calculateTouchScroll(event: PointerEvent): Offset {
+        val awtEvent = event.awtEventOrNull as? MouseWheelEvent ?: return Offset.Zero
+        // logical pixels -> compose pixels; negated so the content follows the finger
+        val delta = -awtEvent.preciseWheelRotation.toFloat() * density
+        return if (awtEvent.isShiftDown) Offset(delta, 0f) else Offset(0f, delta)
+    }
 }
+
+private const val JBR_TOUCH_BEGIN = 2
+private const val JBR_TOUCH_UPDATE = 3
+private const val JBR_TOUCH_END = 4
 
 // TODO(demin): is this formula actually correct? some experimental values don't fit
 //  the formula

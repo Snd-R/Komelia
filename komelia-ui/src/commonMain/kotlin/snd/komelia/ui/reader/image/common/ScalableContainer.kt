@@ -109,6 +109,34 @@ fun ScalableContainer(
                 }
             }
             .onPointerEvent(PointerEventType.Scroll) { event ->
+                when (scrollConfig.touchScrollPhase(event)) {
+                    TouchScrollPhase.Begin -> {
+                        if (flingInProgress) {
+                            flingScope.coroutineContext.cancelChildren()
+                            flingInProgress = false
+                        }
+                        scaleState.startTouchScroll()
+                        return@onPointerEvent
+                    }
+
+                    TouchScrollPhase.Update -> {
+                        val pan = with(density) { with(scrollConfig) { calculateTouchScroll(event) } }
+                        scaleState.addTouchScrollPan(pan, event.changes.first().uptimeMillis)
+                        return@onPointerEvent
+                    }
+
+                    TouchScrollPhase.End -> {
+                        flingScope.launch {
+                            flingInProgress = true
+                            scaleState.performFling(flingSpec)
+                            flingInProgress = false
+                        }
+                        return@onPointerEvent
+                    }
+
+                    null -> {}
+                }
+
                 val scrollDelta = with(density) { with(scrollConfig) { calculateMouseWheelScroll(event, size) } }
                 if (isCtrlPressed) {
                     val centroid = event.changes[0].position

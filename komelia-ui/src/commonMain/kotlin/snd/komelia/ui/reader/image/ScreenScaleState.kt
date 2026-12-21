@@ -212,6 +212,20 @@ class ScreenScaleState {
         addPan(pan)
     }
 
+    private var touchScrollPosition = Offset.Zero
+
+    // touch screen scroll delivered as scroll events (see ScrollConfig.touchScrollPhase)
+    fun startTouchScroll() {
+        velocityTracker.resetTracking()
+        touchScrollPosition = Offset.Zero
+    }
+
+    fun addTouchScrollPan(pan: Offset, timeMillis: Long) {
+        touchScrollPosition += pan
+        velocityTracker.addPosition(timeMillis, touchScrollPosition)
+        addPan(pan)
+    }
+
     private fun applyScroll(value: Float) {
         if (value == 0f) return
         val scrollState = this.scrollState.value
