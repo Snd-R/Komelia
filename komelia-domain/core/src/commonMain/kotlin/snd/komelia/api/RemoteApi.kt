@@ -1,15 +1,13 @@
 package snd.komelia.api
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import io.ktor.client.plugins.ClientRequestException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
@@ -19,6 +17,10 @@ import snd.komelia.komga.api.KomgaApi
 import snd.komga.client.KomgaClientFactory
 import snd.komga.client.sse.KomgaEvent
 import snd.komga.client.sse.KomgaSSESession
+import kotlin.time.Duration.Companion.seconds
+
+private val RECONNECT_MIN_DELAY = 2.seconds
+private val RECONNECT_MAX_DELAY = 60.seconds
 
 data class RemoteApi(
     override val actuatorApi: RemoteActuatorApi,
@@ -56,21 +58,29 @@ data class RemoteApi(
             // and for the server to respond with at least single event so that ktor could transform response body to sse session
             // launch the connection in separate coroutine to prevent blocking offline events
             coroutineScope.launch {
-                var session: KomgaSSESession? = null
-
-                while (session == null && isActive) {
+                // Dropped streams are reconnected by the Ktor SSE plugin that komga-client configures.
+                // This loop retries the initial connect (server unreachable, VPN not up yet), which used to
+                // end event delivery for the whole session on an IOException, and starts a new session
+                // if the plugin gives up (SSEClientException). A stream that the server ends normally is not reopened.
+                var retryDelay = RECONNECT_MIN_DELAY
+                while (isActive) {
+                    var session: KomgaSSESession? = null
                     try {
                         session = komgaClientFactory.sseSession()
-                    } catch (e: ClientRequestException) {
-                        logger.catching(e)
-                        delay(10_000)
+                        retryDelay = RECONNECT_MIN_DELAY
+                        session.incoming.collect { incoming.emit(it) }
+                        logger.info { "SSE stream closed by the server" }
+                        return@launch
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.warn { "SSE connection failed: ${e::class.simpleName} ${e.message}" }
+                    } finally {
+                        session?.cancel()
                     }
+                    delay(retryDelay)
+                    retryDelay = minOf(retryDelay * 2, RECONNECT_MAX_DELAY)
                 }
-
-                currentCoroutineContext().ensureActive()
-                if (session == null) return@launch
-
-                session.incoming.collect { incoming.emit(it) }
             }
 
             coroutineScope.launch {

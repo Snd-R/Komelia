@@ -49,6 +49,7 @@ import snd.komelia.image.ReaderImage
 import snd.komelia.image.ReaderImage.PageId
 import snd.komelia.image.ReaderImageFactory
 import snd.komelia.image.ReaderImageResult
+import snd.komelia.ui.reader.image.common.isReusable
 import snd.komelia.komga.api.model.KomeliaBook
 import snd.komelia.settings.ImageReaderSettingsRepository
 import snd.komelia.settings.model.ContinuousReadingDirection
@@ -411,7 +412,7 @@ class ContinuousReaderState(
         val pageId = requestPage.toPageId()
         val cached = imageCache.get(pageId)
 
-        val job = if (cached != null && !cached.isCancelled) cached
+        val job = if (cached != null && cached.isReusable { it }) cached
         else imageLoadScope.async { imageLoader.loadReaderImage(requestPage.bookId, requestPage.pageNumber) }
             .also { imageCache.put(pageId, it) }
 

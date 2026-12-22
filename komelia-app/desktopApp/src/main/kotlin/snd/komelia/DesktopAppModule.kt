@@ -14,6 +14,7 @@ import kotlinx.io.files.Path
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
+import snd.komelia.http.installNetworkRetry
 import snd.komelia.AppDirectories.onnxRuntimeWorkingDir
 import snd.komelia.db.AppSettings
 import snd.komelia.db.EpubReaderSettings
@@ -249,9 +250,10 @@ class DesktopAppModule(
             }
             install(HttpTimeout) {
                 requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
-                connectTimeoutMillis = 30_000
+                connectTimeoutMillis = 10_000
                 socketTimeoutMillis = 30_000
             }
+            installNetworkRetry()
         }
 
     }

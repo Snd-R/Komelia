@@ -9,13 +9,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import snd.komelia.AppNotification
 import snd.komelia.AppNotifications
 import snd.komelia.color.repository.BookColorCorrectionRepository
+import snd.komelia.http.retryOnNetworkError
 import snd.komelia.image.ReaderImage.PageId
 import snd.komelia.image.ReduceKernel
 import snd.komelia.image.UpsamplingMode
@@ -40,8 +44,12 @@ import snd.komelia.ui.series.SeriesScreen
 import snd.komga.client.book.KomgaBookId
 import snd.komga.client.book.KomgaBookReadProgressUpdateRequest
 import snd.komga.client.common.KomgaReadingDirection
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 typealias SpreadIndex = Int
+
+private val READ_PROGRESS_RETRY_TIMEOUT = 10.minutes
 
 class ReaderState(
     private val bookApi: KomgaBookApi,
@@ -68,6 +76,11 @@ class ReaderState(
     val imageStretchToFit = MutableStateFlow(true)
     val cropBorders = MutableStateFlow(false)
     val readProgressPage = MutableStateFlow(1)
+    private val pendingReadProgress = MutableStateFlow<Map<KomgaBookId, Int>>(emptyMap())
+
+    init {
+        if (markReadProgress) stateScope.launch { sendReadProgress() }
+    }
 
     val upsamplingMode = MutableStateFlow(UpsamplingMode.NEAREST)
     val downsamplingKernel = MutableStateFlow(ReduceKernel.NEAREST)
@@ -235,11 +248,31 @@ class ReaderState(
         if (markReadProgress) {
             appNotifications.runCatchingToNotifications {
                 val currentBook = requireNotNull(booksState.value?.currentBook)
-                bookApi.markReadProgress(
-                    currentBook.id,
-                    KomgaBookReadProgressUpdateRequest(page)
-                )
+                pendingReadProgress.update { it + (currentBook.id to page) }
             }
+        }
+    }
+
+    // Sends the latest page per book. An update that fails because the server is unreachable
+    // stays pending and is retried for a while, instead of being lost. Each book has its own sender,
+    // so a book whose update keeps failing does not hold back the others.
+    private suspend fun sendReadProgress(): Unit = coroutineScope {
+        val senders = mutableSetOf<KomgaBookId>()
+        pendingReadProgress.collect { pending ->
+            for (bookId in pending.keys) {
+                if (senders.add(bookId)) launch { sendReadProgress(bookId) }
+            }
+        }
+    }
+
+    private suspend fun sendReadProgress(bookId: KomgaBookId) {
+        pendingReadProgress.mapNotNull { it[bookId] }.collect { page ->
+            appNotifications.runCatchingToNotifications {
+                retryOnNetworkError(timeout = READ_PROGRESS_RETRY_TIMEOUT, maxDelay = 60.seconds) {
+                    bookApi.markReadProgress(bookId, KomgaBookReadProgressUpdateRequest(page))
+                }
+            }
+            pendingReadProgress.update { if (it[bookId] == page) it - bookId else it }
         }
     }
 

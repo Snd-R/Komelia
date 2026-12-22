@@ -7,10 +7,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import okio.FileSystem
 import okio.Path.Companion.toPath
+import snd.komelia.api.RemoteBookApi
 import snd.komelia.komga.api.KomgaBookApi
 import snd.komga.client.book.KomgaBookId
+import snd.komelia.http.retryOnNetworkError
+import kotlin.time.Duration.Companion.minutes
 
 private val logger = KotlinLogging.logger {}
+private val PAGE_RETRY_TIMEOUT = 2.minutes
 
 class BookImageLoader(
     private val bookClient: StateFlow<KomgaBookApi>,
@@ -56,7 +60,7 @@ class BookImageLoader(
     private suspend fun doLoad(bookId: KomgaBookId, page: Int): ImageSource {
         val pageId = ReaderImage.PageId(bookId.value, page)
         if (diskCache == null) {
-            val bytes: ByteArray = bookClient.value.getPage(bookId, page)
+            val bytes: ByteArray = fetchPage(bookId, page)
             return ImageSource.MemorySource(bytes)
         }
 
@@ -66,7 +70,7 @@ class BookImageLoader(
             return ImageSource.FilePathSource(existingSnapshot)
         }
 
-        val bytes = bookClient.value.getPage(bookId, page)
+        val bytes = fetchPage(bookId, page)
         val newSnapshot = writeToDiskCache(
             fileSystem = fileSystem,
             cacheKey = pageId.toString(),
@@ -75,6 +79,15 @@ class BookImageLoader(
 
         return newSnapshot?.let { ImageSource.FilePathSource(it) }
             ?: ImageSource.MemorySource(bytes)
+    }
+
+    // Pages are requested while the reader is open. If the connection drops for a moment
+    // (VPN reconnecting, device waking up), wait for it instead of showing an error page.
+    // Offline books are read from local files: their errors are shown right away.
+    private suspend fun fetchPage(bookId: KomgaBookId, page: Int): ByteArray {
+        val client = bookClient.value
+        if (client !is RemoteBookApi) return client.getPage(bookId, page)
+        return retryOnNetworkError(timeout = PAGE_RETRY_TIMEOUT) { client.getPage(bookId, page) }
     }
 
     private fun writeToDiskCache(
