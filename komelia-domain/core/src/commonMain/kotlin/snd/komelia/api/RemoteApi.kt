@@ -58,8 +58,10 @@ data class RemoteApi(
             // and for the server to respond with at least single event so that ktor could transform response body to sse session
             // launch the connection in separate coroutine to prevent blocking offline events
             coroutineScope.launch {
-                // Keep the event stream alive: reconnect when connecting fails (server unreachable, VPN down)
-                // or when an established stream ends (connection lost, device slept, server restarted).
+                // Dropped streams are reconnected by the Ktor SSE plugin that komga-client configures.
+                // This loop retries the initial connect (server unreachable, VPN not up yet), which used to
+                // end event delivery for the whole session on an IOException, and starts a new session
+                // if the plugin gives up (SSEClientException). A stream that the server ends normally is not reopened.
                 var retryDelay = RECONNECT_MIN_DELAY
                 while (isActive) {
                     var session: KomgaSSESession? = null
@@ -67,7 +69,8 @@ data class RemoteApi(
                         session = komgaClientFactory.sseSession()
                         retryDelay = RECONNECT_MIN_DELAY
                         session.incoming.collect { incoming.emit(it) }
-                        logger.info { "SSE stream ended, reconnecting" }
+                        logger.info { "SSE stream closed by the server" }
+                        return@launch
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

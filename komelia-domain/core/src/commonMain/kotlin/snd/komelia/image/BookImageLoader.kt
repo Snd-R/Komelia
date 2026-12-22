@@ -7,6 +7,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import okio.FileSystem
 import okio.Path.Companion.toPath
+import snd.komelia.api.RemoteBookApi
 import snd.komelia.komga.api.KomgaBookApi
 import snd.komga.client.book.KomgaBookId
 import snd.komelia.http.retryOnNetworkError
@@ -82,8 +83,12 @@ class BookImageLoader(
 
     // Pages are requested while the reader is open. If the connection drops for a moment
     // (VPN reconnecting, device waking up), wait for it instead of showing an error page.
-    private suspend fun fetchPage(bookId: KomgaBookId, page: Int): ByteArray =
-        retryOnNetworkError(timeout = PAGE_RETRY_TIMEOUT) { bookClient.value.getPage(bookId, page) }
+    // Offline books are read from local files: their errors are shown right away.
+    private suspend fun fetchPage(bookId: KomgaBookId, page: Int): ByteArray {
+        val client = bookClient.value
+        if (client !is RemoteBookApi) return client.getPage(bookId, page)
+        return retryOnNetworkError(timeout = PAGE_RETRY_TIMEOUT) { client.getPage(bookId, page) }
+    }
 
     private fun writeToDiskCache(
         fileSystem: FileSystem,

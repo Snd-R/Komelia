@@ -163,7 +163,9 @@ class LoginViewModel(
         try {
             // The server may be unreachable for a moment at startup (VPN not up yet, network still connecting).
             // Keep retrying network errors for a while instead of failing on the first attempt.
-            retryOnNetworkError(timeout = AUTO_LOGIN_RETRY_TIMEOUT) { tryLogin() }
+            // With downloaded books for this server, fail right away so "Go offline" is offered without waiting.
+            if (offlineUser.value != null) tryLogin()
+            else retryOnNetworkError(timeout = AUTO_LOGIN_RETRY_TIMEOUT) { tryLogin() }
         } catch (e: Throwable) {
             currentCoroutineContext().ensureActive()
             mutableState.value = LoadState.Error(e)
