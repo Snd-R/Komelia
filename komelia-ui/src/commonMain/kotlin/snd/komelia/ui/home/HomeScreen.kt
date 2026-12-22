@@ -69,9 +69,9 @@ class HomeScreen(private val libraryId: KomgaLibraryId? = null) : ReloadableScre
                         onSeriesClick = { navigator push seriesScreen(it) },
                         seriesMenuActions = vm.seriesMenuActions(),
                         bookMenuActions = vm.bookMenuActions(),
-                        onBookClick = { navigator push bookScreen(it) },
-                        onBookReadClick = { book, markProgress ->
-                            navigator.parent?.push(readerScreen(book, markProgress))
+                        onBookClick = { book, context -> navigator push bookScreen(book, context) },
+                        onBookReadClick = { book, markProgress, context ->
+                            navigator.parent?.push(readerScreen(book, markProgress, context))
                         },
                     )
 

@@ -140,6 +140,7 @@ class ViewModelFactory(
         return HomeViewModel(
             seriesApi = komgaApi.seriesApi,
             bookApi = komgaApi.bookApi,
+            readListApi = komgaApi.readListApi,
             appNotifications = dependencies.appNotifications,
             komgaEvents = dependencies.komgaEvents.events,
             filterRepository = appRepositories.homeScreenFilterRepository,

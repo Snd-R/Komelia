@@ -45,6 +45,9 @@ import io.github.snd_r.komelia.ui.komelia_ui.generated.resources.home_filter_all
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import snd.komelia.komga.api.model.KomeliaBook
+import snd.komelia.ui.BookSiblingsContext
+import snd.komga.client.book.KomgaBookId
+import snd.komga.client.readlist.KomgaReadListId
 import snd.komelia.komga.api.model.KomeliaSeries
 import snd.komelia.ui.LocalPlatform
 import snd.komelia.ui.common.cards.BookImageCard
@@ -65,8 +68,8 @@ fun HomeContent(
     onSeriesClick: (KomeliaSeries) -> Unit,
     seriesMenuActions: SeriesMenuActions,
     bookMenuActions: BookMenuActions,
-    onBookClick: (KomeliaBook) -> Unit,
-    onBookReadClick: (KomeliaBook, Boolean) -> Unit,
+    onBookClick: (KomeliaBook, BookSiblingsContext?) -> Unit,
+    onBookReadClick: (KomeliaBook, Boolean, BookSiblingsContext?) -> Unit,
 ) {
     val gridState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
@@ -207,8 +210,8 @@ private fun DisplayContent(
     onSeriesClick: (KomeliaSeries) -> Unit,
     seriesMenuActions: SeriesMenuActions,
     bookMenuActions: BookMenuActions,
-    onBookClick: (KomeliaBook) -> Unit,
-    onBookReadClick: (KomeliaBook, Boolean) -> Unit,
+    onBookClick: (KomeliaBook, BookSiblingsContext?) -> Unit,
+    onBookReadClick: (KomeliaBook, Boolean, BookSiblingsContext?) -> Unit,
 ) {
     LazyVerticalGrid(
         modifier = Modifier.padding(horizontal = 20.dp),
@@ -224,6 +227,7 @@ private fun DisplayContent(
                     is BookFilterData -> BookFilterEntry(
                         label = data.filter.label,
                         books = data.books,
+                        readListContext = data.readListContext,
                         bookMenuActions = bookMenuActions,
                         onBookClick = onBookClick,
                         onBookReadClick = onBookReadClick,
@@ -245,9 +249,10 @@ private fun DisplayContent(
 private fun LazyGridScope.BookFilterEntry(
     label: String,
     books: List<KomeliaBook>,
+    readListContext: Map<KomgaBookId, KomgaReadListId>,
     bookMenuActions: BookMenuActions,
-    onBookClick: (KomeliaBook) -> Unit,
-    onBookReadClick: (KomeliaBook, Boolean) -> Unit,
+    onBookClick: (KomeliaBook, BookSiblingsContext?) -> Unit,
+    onBookReadClick: (KomeliaBook, Boolean, BookSiblingsContext?) -> Unit,
 ) {
     if (books.isEmpty()) return
 
@@ -262,8 +267,10 @@ private fun LazyGridScope.BookFilterEntry(
     items(books) { book ->
         BookImageCard(
             book = book,
-            onBookClick = { onBookClick(book) },
-            onBookReadClick = { onBookReadClick(book, it) },
+            onBookClick = { onBookClick(book, readListContext[book.id]?.let { BookSiblingsContext.ReadList(it) }) },
+            onBookReadClick = {
+                onBookReadClick(book, it, readListContext[book.id]?.let { id -> BookSiblingsContext.ReadList(id) })
+            },
             bookMenuActions = bookMenuActions,
             showSeriesTitle = true,
             modifier = Modifier.fillMaxSize()
