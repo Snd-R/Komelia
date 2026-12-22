@@ -1,7 +1,6 @@
 package snd.komelia.ui.home.edit
 
 import io.github.snd_r.komelia.ui.komelia_ui.generated.resources.Res
-import io.github.snd_r.komelia.ui.komelia_ui.generated.resources.home_filter_default_continue_read_lists
 import io.github.snd_r.komelia.ui.komelia_ui.generated.resources.home_filter_default_keep_reading
 import io.github.snd_r.komelia.ui.komelia_ui.generated.resources.home_filter_default_on_deck
 import io.github.snd_r.komelia.ui.komelia_ui.generated.resources.home_filter_default_recently_added_books
@@ -27,18 +26,13 @@ suspend fun getDefaultFilters(): List<HomeScreenFilter> {
             filter = allOfBooks { readStatus { isEqualTo(KomgaReadStatus.IN_PROGRESS) } }.toBookCondition(),
             pageRequest = KomgaPageRequest(sort = KomgaSort.KomgaBooksSort.byReadDateDesc())
         ),
-        BooksHomeScreenFilter.ContinueReadLists(
-            order = 2,
-            label = getString(Res.string.home_filter_default_continue_read_lists),
-            pageSize = 20,
-        ),
         BooksHomeScreenFilter.OnDeck(
-            order = 3,
+            order = 2,
             label = getString(Res.string.home_filter_default_on_deck),
             pageSize = 20,
         ),
         BooksHomeScreenFilter.CustomFilter(
-            order = 4,
+            order = 3,
             label = getString(Res.string.home_filter_default_recently_realeased_books),
             filter = allOfBooks { releaseDate { isInLast(30.days) } }.toBookCondition(),
             pageRequest = KomgaPageRequest(
@@ -46,7 +40,7 @@ suspend fun getDefaultFilters(): List<HomeScreenFilter> {
             )
         ),
         BooksHomeScreenFilter.CustomFilter(
-            order = 5,
+            order = 4,
             label = getString(Res.string.home_filter_default_recently_added_books),
             filter = allOfBooks {}.toBookCondition(),
             pageRequest = KomgaPageRequest(
@@ -55,17 +49,17 @@ suspend fun getDefaultFilters(): List<HomeScreenFilter> {
             )
         ),
         SeriesHomeScreenFilter.RecentlyAdded(
-            order = 6,
+            order = 5,
             label = getString(Res.string.home_filter_default_recently_added_series),
             pageSize = 20,
         ),
         SeriesHomeScreenFilter.RecentlyUpdated(
-            order = 7,
+            order = 6,
             label = getString(Res.string.home_filter_default_recently_updated_series),
             pageSize = 20,
         ),
         BooksHomeScreenFilter.CustomFilter(
-            order = 8,
+            order = 7,
             label = getString(Res.string.home_filter_default_recently_read_books),
             filter = allOfBooks {
                 readStatus { isEqualTo(KomgaReadStatus.READ) }

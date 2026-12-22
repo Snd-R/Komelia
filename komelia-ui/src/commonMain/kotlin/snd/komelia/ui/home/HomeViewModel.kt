@@ -38,6 +38,7 @@ import snd.komga.client.common.KomgaPageRequest
 import snd.komga.client.series.KomgaSeriesSearch
 import snd.komga.client.sse.KomgaEvent
 import snd.komga.client.sse.KomgaEvent.BookEvent
+import snd.komga.client.sse.KomgaEvent.ReadListEvent
 import snd.komga.client.sse.KomgaEvent.ReadProgressEvent
 import snd.komga.client.sse.KomgaEvent.ReadProgressSeriesEvent
 import snd.komga.client.sse.KomgaEvent.SeriesEvent
@@ -170,10 +171,15 @@ class HomeViewModel(
                 is ReadProgressEvent,
                 is ReadProgressSeriesEvent -> reloadJobsFlow.tryEmit(Unit)
 
+                is ReadListEvent -> if (hasContinueReadListsFilter()) reloadJobsFlow.tryEmit(Unit)
+
                 else -> {}
             }
         }.launchIn(screenModelScope)
     }
+
+    private fun hasContinueReadListsFilter() =
+        currentFilters.value.any { it.filter is BooksHomeScreenFilter.ContinueReadLists }
 
     fun onFilterChange(number: Int) {
         this.activeFilterNumber.value = number

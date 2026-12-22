@@ -4,7 +4,6 @@
     <string name="home_filter_all">All</string>
     <string name="home_filter_default_keep_reading">Keep reading</string>
     <string name="home_filter_default_on_deck">On deck</string>
-    <string name="home_filter_default_continue_read_lists">Continue read lists</string>
     <string name="home_filter_default_recently_realeased_books">Recently released books</string>
     <string name="home_filter_default_recently_added_books">Recently added books</string>
     <string name="home_filter_default_recently_added_series">Recently added series</string>
