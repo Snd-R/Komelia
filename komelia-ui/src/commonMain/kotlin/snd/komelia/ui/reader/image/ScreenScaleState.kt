@@ -212,18 +212,35 @@ class ScreenScaleState {
         addPan(pan)
     }
 
+    // Touch screen scroll delivered as scroll events (see ScrollConfig.touchScrollPhase).
+    // Finger positions are in screen pixels. Pan and velocity are converted to the unscaled content space
+    // like the drag gesture path, so the content follows the finger at any zoom.
+    private var lastTouchPosition = Offset.Zero
     private var touchScrollPosition = Offset.Zero
 
-    // touch screen scroll delivered as scroll events (see ScrollConfig.touchScrollPhase)
-    fun startTouchScroll() {
+    fun startTouchScroll(position: Offset, timeMillis: Long) {
         velocityTracker.resetTracking()
+        lastTouchPosition = position
         touchScrollPosition = Offset.Zero
+        velocityTracker.addPosition(timeMillis, touchScrollPosition)
     }
 
-    fun addTouchScrollPan(pan: Offset, timeMillis: Long) {
+    fun moveTouchScroll(position: Offset, timeMillis: Long) {
+        if (position == lastTouchPosition) return
+        addTouchScrollSample(position, timeMillis)
+    }
+
+    // always records the finger up sample, so a finger that stopped before lifting gives no fling velocity
+    fun endTouchScroll(position: Offset, timeMillis: Long) {
+        addTouchScrollSample(position, timeMillis)
+    }
+
+    private fun addTouchScrollSample(position: Offset, timeMillis: Long) {
+        val pan = (position - lastTouchPosition) / transformation.value.scale
+        lastTouchPosition = position
         touchScrollPosition += pan
         velocityTracker.addPosition(timeMillis, touchScrollPosition)
-        addPan(pan)
+        if (pan != Offset.Zero) addPan(pan)
     }
 
     private fun applyScroll(value: Float) {

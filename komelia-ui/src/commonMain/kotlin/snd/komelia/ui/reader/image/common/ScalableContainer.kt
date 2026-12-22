@@ -63,6 +63,8 @@ fun ScalableContainer(
     val flingScope = rememberCoroutineScope()
     val flingSpec = rememberSplineBasedDecay<Offset>()
     var flingInProgress by remember { mutableStateOf(false) }
+    var touchScrollMoved by remember { mutableStateOf(false) }
+    var consumeNextTouchClick by remember { mutableStateOf(false) }
     val scrollOrientation = scaleState.scrollOrientation.collectAsState().value ?: Vertical
     val scrollConfig = remember { platformScrollConfig() }
     val density = LocalDensity.current
@@ -91,9 +93,10 @@ fun ScalableContainer(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    if (flingInProgress) {
+                    if (flingInProgress || consumeNextTouchClick) {
                         flingScope.coroutineContext.cancelChildren()
                         flingInProgress = false
+                        consumeNextTouchClick = false
                         down.consume()
                     }
                 }
@@ -109,32 +112,44 @@ fun ScalableContainer(
                 }
             }
             .onPointerEvent(PointerEventType.Scroll) { event ->
-                when (scrollConfig.touchScrollPhase(event)) {
-                    TouchScrollPhase.Begin -> {
-                        if (flingInProgress) {
-                            flingScope.coroutineContext.cancelChildren()
-                            flingInProgress = false
+                val touchPhase = scrollConfig.touchScrollPhase(event)
+                if (touchPhase != null) {
+                    val position = with(density) { with(scrollConfig) { touchScrollPosition(event) } }
+                        ?: return@onPointerEvent
+                    val time = event.changes.first().uptimeMillis
+                    when (touchPhase) {
+                        TouchScrollPhase.Begin -> {
+                            // a touch without movement is followed by a click.
+                            // Like a press during a fling, that click should only stop the fling
+                            consumeNextTouchClick = flingInProgress
+                            if (flingInProgress) {
+                                flingScope.coroutineContext.cancelChildren()
+                                flingInProgress = false
+                            }
+                            touchScrollMoved = false
+                            scaleState.startTouchScroll(position, time)
                         }
-                        scaleState.startTouchScroll()
-                        return@onPointerEvent
-                    }
 
-                    TouchScrollPhase.Update -> {
-                        val pan = with(density) { with(scrollConfig) { calculateTouchScroll(event) } }
-                        scaleState.addTouchScrollPan(pan, event.changes.first().uptimeMillis)
-                        return@onPointerEvent
-                    }
-
-                    TouchScrollPhase.End -> {
-                        flingScope.launch {
-                            flingInProgress = true
-                            scaleState.performFling(flingSpec)
-                            flingInProgress = false
+                        TouchScrollPhase.Update -> {
+                            // no click follows a touch that moved
+                            touchScrollMoved = true
+                            consumeNextTouchClick = false
+                            scaleState.moveTouchScroll(position, time)
                         }
-                        return@onPointerEvent
-                    }
 
-                    null -> {}
+                        TouchScrollPhase.End -> {
+                            if (touchScrollMoved) {
+                                touchScrollMoved = false
+                                scaleState.endTouchScroll(position, time)
+                                flingScope.launch {
+                                    flingInProgress = true
+                                    scaleState.performFling(flingSpec)
+                                    flingInProgress = false
+                                }
+                            }
+                        }
+                    }
+                    return@onPointerEvent
                 }
 
                 val scrollDelta = with(density) { with(scrollConfig) { calculateMouseWheelScroll(event, size) } }

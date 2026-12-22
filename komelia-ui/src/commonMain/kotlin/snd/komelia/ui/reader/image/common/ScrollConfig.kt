@@ -40,9 +40,10 @@ internal interface ScrollConfig {
     fun touchScrollPhase(event: PointerEvent): TouchScrollPhase? = null
 
     /**
-     * Finger movement of a [TouchScrollPhase.Update] event in pixels, in the direction the finger moved.
+     * Position of the finger for a touch scroll event in screen pixels, relative to a fixed origin
+     * (not to the scaled and translated content), or null if unknown.
      */
-    fun Density.calculateTouchScroll(event: PointerEvent): Offset = Offset.Zero
+    fun Density.touchScrollPosition(event: PointerEvent): Offset? = null
 }
 
 internal enum class TouchScrollPhase { Begin, Update, End }

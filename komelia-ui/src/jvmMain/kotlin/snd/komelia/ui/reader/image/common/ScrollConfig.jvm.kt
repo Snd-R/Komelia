@@ -52,9 +52,11 @@ internal abstract class DesktopScrollConfig : ScrollConfig {
     override fun isPreciseWheelScroll(event: PointerEvent): Boolean = event.isPreciseWheelRotation
 
     // JetBrains Runtime on Windows turns touch screen input into MouseWheelEvents with non-standard scroll types
-    // (sun.awt.event.TouchEvent): TOUCH_BEGIN on finger down, TOUCH_UPDATE with the finger movement in logical
-    // pixels (previous minus current position, horizontal movement sent as a separate event with Shift down)
-    // and TOUCH_END on finger up. A tap without movement is followed by a regular mouse click.
+    // (sun.awt.event.TouchEvent): TOUCH_BEGIN on finger down, TOUCH_UPDATE once the finger left a small click
+    // radius and TOUCH_END on finger up, all carrying the touch point as the event position.
+    // A tap without movement is followed by a regular mouse click.
+    // The rotation of TOUCH_UPDATE (finger movement, horizontal and vertical as separate events) is rounded
+    // per event, so the movement is taken from the touch point instead.
     // https://github.com/JetBrains/JetBrainsRuntime/blob/jbr21/src/java.desktop/windows/native/libawt/windows/awt_Component.cpp
     override fun touchScrollPhase(event: PointerEvent): TouchScrollPhase? {
         return when ((event.awtEventOrNull as? MouseWheelEvent)?.scrollType) {
@@ -65,11 +67,10 @@ internal abstract class DesktopScrollConfig : ScrollConfig {
         }
     }
 
-    override fun Density.calculateTouchScroll(event: PointerEvent): Offset {
-        val awtEvent = event.awtEventOrNull as? MouseWheelEvent ?: return Offset.Zero
-        // logical pixels -> compose pixels; negated so the content follows the finger
-        val delta = -awtEvent.preciseWheelRotation.toFloat() * density
-        return if (awtEvent.isShiftDown) Offset(delta, 0f) else Offset(0f, delta)
+    override fun Density.touchScrollPosition(event: PointerEvent): Offset? {
+        val awtEvent = event.awtEventOrNull as? MouseWheelEvent ?: return null
+        // window position in logical pixels -> compose pixels
+        return Offset(awtEvent.x.toFloat(), awtEvent.y.toFloat()) * density
     }
 }
 
