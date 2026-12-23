@@ -86,6 +86,7 @@ private val keyEvents = MutableSharedFlow<KeyEvent>(extraBufferCapacity = Int.MA
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     configureLogging()
+    if (DesktopPlatform.Current == DesktopPlatform.Windows) installWindowsTouchScrollFix()
     FileKit.init(appId = "komelia")
 
     if (DesktopPlatform.Current == Linux) {
