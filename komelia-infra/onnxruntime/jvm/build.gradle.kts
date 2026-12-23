@@ -31,8 +31,5 @@ kotlin {
             implementation(libs.kotlin.logging)
         }
 
-        jvmMain.dependencies {
-            implementation(libs.directories)
-        }
     }
 }

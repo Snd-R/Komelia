@@ -22,18 +22,28 @@ object AppDirectories {
         "4x_IllustrationJaNai_V1_ESRGAN_135k.onnx",
     )
 
-    val projectDirectories = ProjectDirectories.from("io.github.snd-r.komelia", "", "Komelia")
-    val onnxRuntimeInstallPath: Path = Path(projectDirectories.dataDir).resolve("onnxruntime")
-    val onnxRuntimeWorkingDir: Path = onnxRuntimeInstallPath.resolve("data")
-    private val onnxModelsPath = Path(projectDirectories.dataDir).resolve("onnx")
+    /**
+     * Komelia's data directory: %APPDATA%\Komelia\data on Windows.
+     *
+     * On Windows dev.dirs resolves known folders by starting powershell.exe and compiling a C# snippet, which takes
+     * one to two seconds on slower machines and was paid before the first window could show.
+     * %APPDATA% is the same known folder (FOLDERID_RoamingAppData, folder redirection included),
+     * so the path does not change.
+     */
+    val dataDir: Path = windowsDataDir()
+        ?: Path(ProjectDirectories.from("io.github.snd-r.komelia", "", "Komelia").dataDir)
 
-    val mangaJaNaiOldInstallPath: Path = Path(projectDirectories.dataDir).resolve("mangajanai")
+    val onnxRuntimeInstallPath: Path = dataDir.resolve("onnxruntime")
+    val onnxRuntimeWorkingDir: Path = onnxRuntimeInstallPath.resolve("data")
+    private val onnxModelsPath = dataDir.resolve("onnx")
+
+    val mangaJaNaiOldInstallPath: Path = dataDir.resolve("mangajanai")
     val mangaJaNaiInstallPath: Path = onnxModelsPath.resolve("mangajanai")
     val panelDetectionInstallPath: Path = onnxModelsPath.resolve("panels")
     val panelDetectionModelPath: Path = panelDetectionInstallPath.resolve("rf-detr-med.onnx")
-    val fontDirectory: Path = Path(projectDirectories.dataDir).resolve("fonts")
+    val fontDirectory: Path = dataDir.resolve("fonts")
 
-    val defaultOfflineLibraryPath: Path = Path(projectDirectories.dataDir).resolve("offline_libraries")
+    val defaultOfflineLibraryPath: Path = dataDir.resolve("offline_libraries")
 
     fun containsMangaJaNaiModels(): Boolean {
         if (mangaJaNaiInstallPath.notExists()) return false
@@ -48,5 +58,11 @@ object AppDirectories {
     val readerCachePath: Path = cachePath.resolve("reader")
     val readerUpscaleCachePath: Path = cachePath.resolve("reader_upscale")
 
-    val databaseDirectory: Path = Path(projectDirectories.dataDir)
+    val databaseDirectory: Path = dataDir
+
+    private fun windowsDataDir(): Path? {
+        if (System.getProperty("os.name")?.startsWith("Windows") != true) return null
+        val appData = System.getenv("APPDATA")?.takeIf { it.isNotBlank() } ?: return null
+        return Path(appData).resolve("Komelia").resolve("data")
+    }
 }

@@ -48,6 +48,8 @@ compose.desktop {
             "-XX:ShenandoahGCHeuristics=compact",
             "-XX:ConcGCThreads=1",
             "-XX:TrimNativeHeapInterval=60000",
+            // shown by the launcher before the JVM loads the app, closed by AWT when the first window shows
+            "-splash:\$APPDIR/resources/splash.png",
         )
 
         nativeDistributions {

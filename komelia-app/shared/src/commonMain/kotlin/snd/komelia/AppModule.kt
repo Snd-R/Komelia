@@ -6,6 +6,7 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlin.time.TimeSource
 import io.ktor.client.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.http.*
@@ -77,9 +78,13 @@ abstract class AppModule {
     protected val appNotifications = AppNotifications()
 
     suspend fun initDependencies(): DependencyContainer {
+        val timings = InitTimings()
         beforeInit()
+        timings.step("platform libraries")
         val appRepositories = createAppRepositories()
+        timings.step("app settings")
         val offlineRepositories = createOfflineRepositories()
+        timings.step("offline settings")
         val ktor = createKtorClient()
         val ktorWithoutCache = createKtorClientWithoutCache()
 
@@ -91,6 +96,8 @@ abstract class AppModule {
                 install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             }
         )
+
+        timings.step("http clients")
 
         val baseUrl = appRepositories.settingsRepository.getServerUrl().stateIn(initScope)
         val komfUrl = appRepositories.komfSettingsRepository.getKomfUrl().stateIn(initScope)
@@ -107,6 +114,7 @@ abstract class AppModule {
             appRepositories.secretsRepository
         )
         apiKeyStore.loadStoredApiKey()
+        timings.step("stored credentials")
 
         val komgaClientFactory = KomgaClientFactory.Builder()
             .ktor(ktor)
@@ -149,6 +157,8 @@ abstract class AppModule {
             )?.initDependencies()
         }
 
+        timings.step("offline module")
+
         val komgaApi = isOffline.map { offline ->
             if (offline && offlineModule != null) offlineModule.komgaApi
             else createRemoteApi(
@@ -177,6 +187,8 @@ abstract class AppModule {
         )
 
 
+        timings.step("komga api")
+
         val colorCorrectionStep = ColorCorrectionStep(appRepositories.bookColorCorrectionRepository)
         val imagePipeline = createImagePipeline(
             cropBorders = appRepositories.imageReaderSettingsRepository.getCropBorders().stateIn(initScope),
@@ -201,6 +213,8 @@ abstract class AppModule {
                 appRepositories.imageReaderSettingsRepository
             )
         } else null
+
+        timings.step("image pipeline, onnx runtime")
 
         val coil = createCoil(
             komgaApi = komgaApi,
@@ -255,6 +269,8 @@ abstract class AppModule {
             offlineDependencies = offlineModule,
         )
         afterInit(dependencies)
+        timings.step("image loader, events")
+        timings.done()
         return dependencies
     }
 
@@ -394,4 +410,19 @@ abstract class AppModule {
         isOffline: StateFlow<Boolean>,
         komgaClientFactory: KomgaClientFactory,
     ): OfflineModule?
+}
+
+private class InitTimings {
+    private val logger = KotlinLogging.logger("snd.komelia.Startup")
+    private val start = TimeSource.Monotonic.markNow()
+    private var last = start
+
+    fun step(name: String) {
+        val now = TimeSource.Monotonic.markNow()
+        val duration = now - last
+        logger.info { "init: $name in ${duration.inWholeMilliseconds} ms" }
+        last = now
+    }
+
+    fun done() = logger.info { "init: dependencies ready in ${start.elapsedNow().inWholeMilliseconds} ms" }
 }

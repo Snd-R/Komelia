@@ -141,7 +141,7 @@ class DesktopAppModule(
     }
 
     private fun loadOnnxRuntimeLibraries() {
-        runCatching { OnnxRuntimeSharedLibraries.load() }
+        runCatching { OnnxRuntimeSharedLibraries.load(AppDirectories.onnxRuntimeInstallPath) }
             .onFailure { logger.error(it) { "Couldn't load ONNX Runtime" } }
     }
 
