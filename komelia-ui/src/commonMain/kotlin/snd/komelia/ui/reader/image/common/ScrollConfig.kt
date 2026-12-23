@@ -46,9 +46,9 @@ internal interface ScrollConfig {
     fun Density.touchScrollPosition(event: PointerEvent): Offset? = null
 
     /**
-     * Called while a reader handles touch scroll events itself, so the platform can deliver them unchanged.
+     * Called when a reader receives the begin of a touch scroll and handles that touch itself.
      */
-    fun captureTouchScroll(active: Boolean) {}
+    fun claimTouchScroll() {}
 }
 
 internal enum class TouchScrollPhase { Begin, Update, End }

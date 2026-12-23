@@ -73,8 +73,8 @@ internal abstract class DesktopScrollConfig : ScrollConfig {
         return Offset(awtEvent.x.toFloat(), awtEvent.y.toFloat()) * density
     }
 
-    override fun captureTouchScroll(active: Boolean) {
-        if (active) TouchScrollCapture.acquire() else TouchScrollCapture.release()
+    override fun claimTouchScroll() {
+        TouchScrollCapture.claimed = true
     }
 }
 
