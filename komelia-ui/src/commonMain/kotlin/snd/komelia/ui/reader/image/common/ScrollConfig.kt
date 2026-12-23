@@ -32,6 +32,25 @@ internal interface ScrollConfig {
     fun isPreciseWheelScroll(event: PointerEvent): Boolean = false
 
     fun Density.calculateMouseWheelScroll(event: PointerEvent, bounds: IntSize): Offset
+
+    /**
+     * Phase of a touch screen scroll that the platform delivers as scroll events
+     * (JetBrains Runtime on Windows), or null for a regular mouse wheel/touchpad event.
+     */
+    fun touchScrollPhase(event: PointerEvent): TouchScrollPhase? = null
+
+    /**
+     * Position of the finger for a touch scroll event in screen pixels, relative to a fixed origin
+     * (not to the scaled and translated content), or null if unknown.
+     */
+    fun Density.touchScrollPosition(event: PointerEvent): Offset? = null
+
+    /**
+     * Called when a reader receives the begin of a touch scroll and handles that touch itself.
+     */
+    fun claimTouchScroll() {}
 }
+
+internal enum class TouchScrollPhase { Begin, Update, End }
 
 internal expect fun platformScrollConfig(): ScrollConfig

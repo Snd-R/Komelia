@@ -50,7 +50,37 @@ internal abstract class DesktopScrollConfig : ScrollConfig {
         internal set
 
     override fun isPreciseWheelScroll(event: PointerEvent): Boolean = event.isPreciseWheelRotation
+
+    // JetBrains Runtime on Windows turns touch screen input into MouseWheelEvents with non-standard scroll types
+    // (sun.awt.event.TouchEvent): TOUCH_BEGIN on finger down, TOUCH_UPDATE once the finger left a small click
+    // radius and TOUCH_END on finger up, all carrying the touch point as the event position.
+    // A tap without movement is followed by a regular mouse click.
+    // The rotation of TOUCH_UPDATE (finger movement, horizontal and vertical as separate events) is rounded
+    // per event, so the movement is taken from the touch point instead.
+    // https://github.com/JetBrains/JetBrainsRuntime/blob/jbr21/src/java.desktop/windows/native/libawt/windows/awt_Component.cpp
+    override fun touchScrollPhase(event: PointerEvent): TouchScrollPhase? {
+        return when ((event.awtEventOrNull as? MouseWheelEvent)?.scrollType) {
+            JBR_TOUCH_BEGIN -> TouchScrollPhase.Begin
+            JBR_TOUCH_UPDATE -> TouchScrollPhase.Update
+            JBR_TOUCH_END -> TouchScrollPhase.End
+            else -> null
+        }
+    }
+
+    override fun Density.touchScrollPosition(event: PointerEvent): Offset? {
+        val awtEvent = event.awtEventOrNull as? MouseWheelEvent ?: return null
+        // window position in logical pixels -> compose pixels
+        return Offset(awtEvent.x.toFloat(), awtEvent.y.toFloat()) * density
+    }
+
+    override fun claimTouchScroll() {
+        TouchScrollCapture.claimed = true
+    }
 }
+
+private const val JBR_TOUCH_BEGIN = 2
+private const val JBR_TOUCH_UPDATE = 3
+private const val JBR_TOUCH_END = 4
 
 // TODO(demin): is this formula actually correct? some experimental values don't fit
 //  the formula
