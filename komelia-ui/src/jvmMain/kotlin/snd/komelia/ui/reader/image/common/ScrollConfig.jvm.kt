@@ -72,6 +72,10 @@ internal abstract class DesktopScrollConfig : ScrollConfig {
         // window position in logical pixels -> compose pixels
         return Offset(awtEvent.x.toFloat(), awtEvent.y.toFloat()) * density
     }
+
+    override fun captureTouchScroll(active: Boolean) {
+        if (active) TouchScrollCapture.acquire() else TouchScrollCapture.release()
+    }
 }
 
 private const val JBR_TOUCH_BEGIN = 2

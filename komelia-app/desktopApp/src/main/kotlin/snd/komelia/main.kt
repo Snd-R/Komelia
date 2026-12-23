@@ -57,6 +57,7 @@ import org.slf4j.Logger.ROOT_LOGGER_NAME
 import org.slf4j.LoggerFactory
 import snd.komelia.AppDirectories.projectDirectories
 import snd.komelia.DesktopPlatform.Linux
+import snd.komelia.ui.reader.image.common.installWindowsTouchScrollFix
 import snd.komelia.ui.DependencyContainer
 import snd.komelia.ui.LocalAwtWindowState
 import snd.komelia.ui.LocalWindow

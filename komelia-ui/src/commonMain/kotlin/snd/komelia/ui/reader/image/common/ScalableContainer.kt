@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,6 +69,10 @@ fun ScalableContainer(
     var consumeNextTouchClick by remember { mutableStateOf(false) }
     val scrollOrientation = scaleState.scrollOrientation.collectAsState().value ?: Vertical
     val scrollConfig = remember { platformScrollConfig() }
+    DisposableEffect(scrollConfig) {
+        scrollConfig.captureTouchScroll(true)
+        onDispose { scrollConfig.captureTouchScroll(false) }
+    }
     val density = LocalDensity.current
     Box(
         contentAlignment = Alignment.Center,
