@@ -15,6 +15,9 @@ import java.util.concurrent.atomic.AtomicInteger
 // few pixels.
 // Outside the reader, Compose's scrollable lists and scrollbars rely on exactly that pressed button: they follow
 // the finger as a mouse drag. So the button is only dropped while a reader handles touch scrolling.
+// TOUCH_BEGIN and TOUCH_END carry a wheel rotation of 1. Only the reader understands them; everywhere else they
+// were one mouse wheel step down for every tap (a tap on a list's toolbar scrolled the list), so outside the
+// reader they are delivered without rotation.
 fun installWindowsTouchScrollFix() {
     Toolkit.getDefaultToolkit().systemEventQueue.push(TouchScrollEventQueue())
 }
@@ -27,22 +30,28 @@ internal object TouchScrollCapture {
 }
 
 private const val TOUCH_BEGIN = 2
+private const val TOUCH_UPDATE = 3
 private const val TOUCH_END = 4
 
 private class TouchScrollEventQueue : EventQueue() {
     override fun dispatchEvent(event: AWTEvent) {
-        super.dispatchEvent(
-            if (event is MouseWheelEvent && TouchScrollCapture.isActive && event.isTouchScrollWithButton()) event.withoutButton()
-            else event
-        )
+        super.dispatchEvent(if (event is MouseWheelEvent) event.adjustTouchScroll() else event)
     }
 
-    private fun MouseWheelEvent.isTouchScrollWithButton() =
-        scrollType in TOUCH_BEGIN..TOUCH_END && modifiersEx and InputEvent.BUTTON1_DOWN_MASK != 0
+    private fun MouseWheelEvent.adjustTouchScroll(): MouseWheelEvent {
+        if (scrollType !in TOUCH_BEGIN..TOUCH_END) return this
+        return if (TouchScrollCapture.isActive) {
+            if (modifiersEx and InputEvent.BUTTON1_DOWN_MASK == 0) this
+            else copy(modifiers = modifiersEx and InputEvent.BUTTON1_DOWN_MASK.inv())
+        } else {
+            if (scrollType == TOUCH_UPDATE || wheelRotation == 0) this
+            else copy(rotation = 0)
+        }
+    }
 
-    private fun MouseWheelEvent.withoutButton() = MouseWheelEvent(
-        component, id, `when`, modifiersEx and InputEvent.BUTTON1_DOWN_MASK.inv(),
+    private fun MouseWheelEvent.copy(modifiers: Int = modifiersEx, rotation: Int? = null) = MouseWheelEvent(
+        component, id, `when`, modifiers,
         x, y, xOnScreen, yOnScreen, clickCount, isPopupTrigger,
-        scrollType, scrollAmount, wheelRotation, preciseWheelRotation
+        scrollType, scrollAmount, rotation ?: wheelRotation, rotation?.toDouble() ?: preciseWheelRotation
     )
 }
