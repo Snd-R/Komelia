@@ -1,6 +1,5 @@
 package snd.komelia.onnxruntime
 
-import dev.dirs.ProjectDirectories
 import io.github.oshai.kotlinlogging.KotlinLogging
 import snd.jni.DesktopPlatform
 import snd.jni.SharedLibrariesLoader
@@ -24,9 +23,7 @@ import kotlin.io.path.notExists
 object OnnxRuntimeSharedLibraries {
     private val logger = KotlinLogging.logger { }
 
-    private val dataDir = Path(ProjectDirectories.from("io.github.snd-r.komelia", "", "Komelia").dataDir)
-        .resolve("onnxruntime").createDirectories()
-    private val ortSearchPath = System.getProperty("ort.search.path") ?: dataDir.toString()
+    private var ortSearchPath = ""
     private val initialized = AtomicBoolean(false)
 
     var loadErrorMessage: String? = null
@@ -39,8 +36,9 @@ object OnnxRuntimeSharedLibraries {
 
     @Synchronized
     @Suppress("UnsafeDynamicallyLoadedCode")
-    fun load() {
+    fun load(installPath: Path) {
         if (!initialized.compareAndSet(false, true)) return
+        ortSearchPath = System.getProperty("ort.search.path") ?: installPath.createDirectories().toString()
         try {
             if (DesktopPlatform.Current == DesktopPlatform.Windows) {
                 SharedLibrariesLoader.loadLibrary("libgomp-1")

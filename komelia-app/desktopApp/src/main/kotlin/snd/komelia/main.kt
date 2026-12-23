@@ -55,7 +55,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.slf4j.Logger.ROOT_LOGGER_NAME
 import org.slf4j.LoggerFactory
-import snd.komelia.AppDirectories.projectDirectories
 import snd.komelia.DesktopPlatform.Linux
 import snd.komelia.ui.DependencyContainer
 import snd.komelia.ui.LocalAwtWindowState
@@ -85,7 +84,9 @@ private val keyEvents = MutableSharedFlow<KeyEvent>(extraBufferCapacity = Int.MA
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    val mainStartedAt = sinceProcessStart()
     configureLogging()
+    logger.info { "startup: main() at $mainStartedAt, logging ready at ${sinceProcessStart()} (since process start)" }
     FileKit.init(appId = "komelia")
 
     if (DesktopPlatform.Current == Linux) {
@@ -106,6 +107,7 @@ fun main() {
         try {
             val module = DesktopAppModule(windowState)
             dependencies.value = module.initDependencies()
+            logger.info { "startup: dependencies ready at ${sinceProcessStart()}" }
         } catch (e: Throwable) {
             ensureActive()
             initError.value = e
@@ -189,6 +191,9 @@ private fun ApplicationScope.MainAppContent(
         LaunchedEffect(Unit) {
             window.minimumSize = Dimension(800, 540)
             appWindow.value = window
+            if (firstWindowShown.compareAndSet(false, true)) {
+                logger.info { "startup: window shown at ${sinceProcessStart()}" }
+            }
             keyEvents.collect {
                 if (it.key == Key.F11 && it.type == KeyUp) {
                     if (windowState.placement == Fullscreen) {
@@ -311,7 +316,7 @@ private fun configureLogging() {
     logEncoder.start()
 
     val fileAppender = FileAppender<ILoggingEvent>()
-    val logFile = Path.of(projectDirectories.dataDir).resolve("komelia.log").toString()
+    val logFile = AppDirectories.dataDir.resolve("komelia.log").toString()
     fileAppender.file = logFile
     fileAppender.isAppend = false
     fileAppender.encoder = logEncoder
@@ -319,4 +324,12 @@ private fun configureLogging() {
     fileAppender.start()
 
     rootLogger.addAppender(fileAppender)
+}
+
+private val firstWindowShown = java.util.concurrent.atomic.AtomicBoolean(false)
+
+// time since the launcher started the process; java.management is not part of the packaged runtime
+private fun sinceProcessStart(): String {
+    val start = ProcessHandle.current().info().startInstant().orElse(null) ?: return "unknown"
+    return "${java.time.Duration.between(start, java.time.Instant.now()).toMillis()} ms"
 }
