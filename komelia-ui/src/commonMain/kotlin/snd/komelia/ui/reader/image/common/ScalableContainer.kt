@@ -64,6 +64,7 @@ fun ScalableContainer(
     val flingSpec = rememberSplineBasedDecay<Offset>()
     var flingInProgress by remember { mutableStateOf(false) }
     var touchScrollMoved by remember { mutableStateOf(false) }
+    var touchScrollBegin by remember { mutableStateOf(Offset.Zero) }
     var consumeNextTouchClick by remember { mutableStateOf(false) }
     val scrollOrientation = scaleState.scrollOrientation.collectAsState().value ?: Vertical
     val scrollConfig = remember { platformScrollConfig() }
@@ -127,6 +128,7 @@ fun ScalableContainer(
                                 flingInProgress = false
                             }
                             touchScrollMoved = false
+                            touchScrollBegin = position
                             scaleState.startTouchScroll(position, time)
                         }
 
@@ -138,7 +140,11 @@ fun ScalableContainer(
                         }
 
                         TouchScrollPhase.End -> {
-                            if (touchScrollMoved) {
+                            // With display scaling JetBrains Runtime sends no Update while each touch report
+                            // moves the finger by less than a scaled pixel, but it already counts the touch as
+                            // a scroll (no click follows) once the finger left its 10 px click radius.
+                            val moved = position - touchScrollBegin
+                            if (touchScrollMoved || abs(moved.x) > TOUCH_CLICK_RADIUS || abs(moved.y) > TOUCH_CLICK_RADIUS) {
                                 touchScrollMoved = false
                                 scaleState.endTouchScroll(position, time)
                                 flingScope.launch {
@@ -172,6 +178,9 @@ fun ScalableContainer(
         content()
     }
 }
+
+// JetBrains Runtime's sun.awt.event.TouchEvent.CLICK_RADIUS, in physical pixels
+private const val TOUCH_CLICK_RADIUS = 10f
 
 private fun Modifier.onPointerEvent(
     eventType: PointerEventType,

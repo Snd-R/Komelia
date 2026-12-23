@@ -217,11 +217,13 @@ class ScreenScaleState {
     // like the drag gesture path, so the content follows the finger at any zoom.
     private var lastTouchPosition = Offset.Zero
     private var touchScrollPosition = Offset.Zero
+    private var lastTouchSampleTime = 0L
 
     fun startTouchScroll(position: Offset, timeMillis: Long) {
         velocityTracker.resetTracking()
         lastTouchPosition = position
         touchScrollPosition = Offset.Zero
+        lastTouchSampleTime = timeMillis
         velocityTracker.addPosition(timeMillis, touchScrollPosition)
     }
 
@@ -230,14 +232,18 @@ class ScreenScaleState {
         addTouchScrollSample(position, timeMillis)
     }
 
-    // always records the finger up sample, so a finger that stopped before lifting gives no fling velocity
+    // Like Compose's own velocity tracking, finger up adds no sample when the finger did not move since the
+    // last one: a flat last sample flattens the velocity fit and weakens or even reverses the fling.
+    // A finger that rested longer than 40 ms (Compose's AssumePointerMoveStoppedMilliseconds) gives no fling.
     fun endTouchScroll(position: Offset, timeMillis: Long) {
-        addTouchScrollSample(position, timeMillis)
+        if (position != lastTouchPosition) addTouchScrollSample(position, timeMillis)
+        else if (timeMillis - lastTouchSampleTime > 40) velocityTracker.resetTracking()
     }
 
     private fun addTouchScrollSample(position: Offset, timeMillis: Long) {
         val pan = (position - lastTouchPosition) / transformation.value.scale
         lastTouchPosition = position
+        lastTouchSampleTime = timeMillis
         touchScrollPosition += pan
         velocityTracker.addPosition(timeMillis, touchScrollPosition)
         if (pan != Offset.Zero) addPan(pan)
