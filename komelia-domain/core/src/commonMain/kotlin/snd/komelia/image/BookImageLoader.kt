@@ -18,6 +18,8 @@ class BookImageLoader(
     private val readerImageFactory: ReaderImageFactory,
     //TODO consider non coil disk cache implementation?
     val diskCache: DiskCache?,
+    /** page of a book that is downloaded to this device or null if it isn't. Used before cache and server */
+    private val downloadedPageLoader: (suspend (bookId: KomgaBookId, page: Int) -> ByteArray?)? = null,
 ) {
     val fileSystem = diskCache?.fileSystem
 
@@ -54,6 +56,8 @@ class BookImageLoader(
     }
 
     private suspend fun doLoad(bookId: KomgaBookId, page: Int): ImageSource {
+        loadDownloadedPage(bookId, page)?.let { return ImageSource.MemorySource(it) }
+
         val pageId = ReaderImage.PageId(bookId.value, page)
         if (diskCache == null) {
             val bytes: ByteArray = bookClient.value.getPage(bookId, page)
@@ -75,6 +79,17 @@ class BookImageLoader(
 
         return newSnapshot?.let { ImageSource.FilePathSource(it) }
             ?: ImageSource.MemorySource(bytes)
+    }
+
+    // the file can be missing or damaged, load from the server in that case
+    private suspend fun loadDownloadedPage(bookId: KomgaBookId, page: Int): ByteArray? {
+        return try {
+            downloadedPageLoader?.invoke(bookId, page)
+        } catch (e: Throwable) {
+            currentCoroutineContext().ensureActive()
+            logger.warn(e) { "Can't read page $page of downloaded book $bookId, loading it from the server" }
+            null
+        }
     }
 
     private fun writeToDiskCache(
