@@ -65,6 +65,7 @@ import snd.komelia.updates.OnnxRuntimeInstaller
 import snd.komelia.updates.UpdateClient
 import snd.komf.client.KomfClientFactory
 import snd.komf.client.KomfMangaBakaClient
+import snd.komga.client.book.KomgaBookId
 import snd.komga.client.KomgaClientFactory
 import snd.komga.client.sse.KomgaEvent
 import snd.komga.client.user.KomgaUser
@@ -242,7 +243,14 @@ abstract class AppModule {
             bookImageLoader = createReaderImageLoader(
                 bookApi = komgaNoRemoteCacheApi.map { it.bookApi }.stateIn(initScope),
                 imageFactory = readerImageFactory,
-                imageDecoder = createImageDecoder()
+                imageDecoder = createImageDecoder(),
+                downloadedPageLoader = offlineModule?.let { offline ->
+                    { bookId, page ->
+                        if (offline.repositories.bookRepository.exists(bookId))
+                            offline.komgaApi.bookApi.getPage(bookId, page)
+                        else null
+                    }
+                }
             ),
             readerImageFactory = readerImageFactory,
             windowState = createWindowState(),
@@ -324,7 +332,8 @@ abstract class AppModule {
     protected fun createReaderImageLoader(
         bookApi: StateFlow<KomgaBookApi>,
         imageFactory: ReaderImageFactory,
-        imageDecoder: KomeliaImageDecoder
+        imageDecoder: KomeliaImageDecoder,
+        downloadedPageLoader: (suspend (bookId: KomgaBookId, page: Int) -> ByteArray?)?,
     ): BookImageLoader {
         val diskCache = getReaderCacheDirectory()?.let { kotlinxPath ->
             DiskCache.Builder()
@@ -335,7 +344,8 @@ abstract class AppModule {
             bookClient = bookApi,
             readerImageFactory = imageFactory,
             imageDecoder = imageDecoder,
-            diskCache = diskCache
+            diskCache = diskCache,
+            downloadedPageLoader = downloadedPageLoader,
         )
     }
 
