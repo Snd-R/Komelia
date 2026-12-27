@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -142,6 +143,8 @@ class PanelsReaderState(
 
         readerState.booksState
             .filterNotNull()
+            .onEach { updateTransitionPage(it) }
+            .distinctUntilChangedBy { it.currentBook.id }
             .onEach { newBook -> onNewBookLoaded(newBook) }
             .launchIn(stateScope)
     }
@@ -192,6 +195,17 @@ class PanelsReaderState(
                 zoomFactor = zoomFactor,
                 maxDisplaySize = maxPageSize
             )
+        }
+    }
+
+    // the neighbouring books can become known while the start or end page is already shown
+    private fun updateTransitionPage(bookState: BookState) {
+        transitionPage.update { page ->
+            when (page) {
+                is BookEnd if page.currentBook.id == bookState.currentBook.id -> page.copy(nextBook = bookState.nextBook)
+                is BookStart if page.currentBook.id == bookState.currentBook.id -> page.copy(previousBook = bookState.previousBook)
+                else -> page
+            }
         }
     }
 

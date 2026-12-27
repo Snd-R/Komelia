@@ -3,10 +3,13 @@ package snd.komelia.ui.reader.image
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import cafe.adriel.voyager.navigator.Navigator
+import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.plugins.*
 import io.ktor.http.HttpStatusCode.Companion.NotFound
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -19,6 +22,7 @@ import kotlinx.coroutines.launch
 import snd.komelia.AppNotification
 import snd.komelia.AppNotifications
 import snd.komelia.color.repository.BookColorCorrectionRepository
+import snd.komelia.http.isNetworkError
 import snd.komelia.http.retryOnNetworkError
 import snd.komelia.image.ReaderImage.PageId
 import snd.komelia.image.ReduceKernel
@@ -43,18 +47,21 @@ import snd.komelia.ui.platform.CommonParcelizeRawValue
 import snd.komelia.ui.series.SeriesScreen
 import snd.komga.client.book.KomgaBookId
 import snd.komga.client.book.KomgaBookReadProgressUpdateRequest
+import snd.komga.client.common.KomgaPageRequest
 import snd.komga.client.common.KomgaReadingDirection
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 typealias SpreadIndex = Int
 
+private val logger = KotlinLogging.logger { }
 private val READ_PROGRESS_RETRY_TIMEOUT = 10.minutes
 
 class ReaderState(
     private val bookApi: KomgaBookApi,
     private val seriesApi: KomgaSeriesApi,
     private val readListApi: KomgaReadListApi,
+    private val offlineBookApi: KomgaBookApi?,
     private val navigator: Navigator,
     private val appNotifications: AppNotifications,
     private val readerSettingsRepository: ImageReaderSettingsRepository,
@@ -76,6 +83,8 @@ class ReaderState(
     val imageStretchToFit = MutableStateFlow(true)
     val cropBorders = MutableStateFlow(false)
     val readProgressPage = MutableStateFlow(1)
+    private var siblingsJob: Job? = null
+    private var readListBooks: List<KomeliaBook> = emptyList()
     private val pendingReadProgress = MutableStateFlow<Map<KomgaBookId, Int>>(emptyMap())
 
     init {
@@ -148,12 +157,13 @@ class ReaderState(
             }
 
             state.value = LoadState.Success(Unit)
+            stateScope.launch { loadReadListBooks() }
         }.onFailure { state.value = LoadState.Error(it) }
 
     }
 
-    private suspend fun loadBookPages(bookId: KomgaBookId): List<PageMetadata> {
-        val pages = bookApi.getBookPages(bookId)
+    private suspend fun loadBookPages(bookId: KomgaBookId, api: KomgaBookApi = bookApi): List<PageMetadata> {
+        val pages = api.getBookPages(bookId)
 
         return pages.map {
             val width = it.width
@@ -196,22 +206,27 @@ class ReaderState(
 
     }
 
-    suspend fun loadNextBook() {
+    // Switches right away to the already known next book. The book after it is looked up in the background,
+    // so a slow or unreachable server does not hold back a book that is already there (e.g. downloaded).
+    fun loadNextBook() {
         val booksState = requireNotNull(booksState.value)
         if (booksState.nextBook != null) {
-            val nextBook = getNextBook(booksState.nextBook.id)
-            val nextBookPages = if (nextBook != null) loadBookPages(nextBook.id) else emptyList()
-
+            readProgressPage.value = 1
             this.booksState.value = BookState(
                 currentBook = booksState.nextBook,
                 currentBookPages = booksState.nextBookPages,
                 previousBook = booksState.currentBook,
                 previousBookPages = booksState.currentBookPages,
 
-                nextBook = nextBook,
-                nextBookPages = nextBookPages
+                nextBook = null,
+                nextBookPages = emptyList()
             )
             onProgressChange(1)
+            resolveSiblings(booksState.nextBook.id) {
+                val next = findSibling(booksState.nextBook.id, forward = true)
+                val pages = next?.let { loadSiblingPages(it.id) } ?: emptyList();
+                { state -> state.copy(nextBook = next, nextBookPages = pages) }
+            }
         } else {
             navigator replace MainScreen(
                 if (booksState.currentBook.oneshot) OneshotScreen(booksState.currentBook, bookSiblingsContext)
@@ -223,10 +238,6 @@ class ReaderState(
     suspend fun loadPreviousBook() {
         val booksState = requireNotNull(booksState.value)
         if (booksState.previousBook != null) {
-            val previousBook = getPreviousBook(booksState.previousBook.id)
-            val previousBookPages =
-                if (previousBook != null) loadBookPages(previousBook.id) else emptyList()
-
             readProgressPage.value = booksState.previousBookPages.size
             this.booksState.value = BookState(
                 currentBook = booksState.previousBook,
@@ -234,22 +245,90 @@ class ReaderState(
                 nextBook = booksState.currentBook,
                 nextBookPages = booksState.currentBookPages,
 
-                previousBook = previousBook,
-                previousBookPages = previousBookPages,
+                previousBook = null,
+                previousBookPages = emptyList(),
             )
+            resolveSiblings(booksState.previousBook.id) {
+                val previous = findSibling(booksState.previousBook.id, forward = false)
+                val pages = previous?.let { loadSiblingPages(it.id) } ?: emptyList();
+                { state -> state.copy(previousBook = previous, previousBookPages = pages) }
+            }
         } else
             appNotifications.add(AppNotification.Normal("You're at the beginning of the book"))
         return
     }
 
-    suspend fun onProgressChange(page: Int) {
+    private fun resolveSiblings(currentBook: KomgaBookId, find: suspend () -> ((BookState) -> BookState)) {
+        siblingsJob?.cancel()
+        siblingsJob = stateScope.launch {
+            appNotifications.runCatchingToNotifications {
+                val update = retryOnNetworkError(maxDelay = 15.seconds) { find() }
+                booksState.update { if (it?.currentBook?.id == currentBook) update(it) else it }
+            }
+        }
+    }
+
+    // Asks the server. If it can't be reached, uses the read list order loaded when the reader was opened
+    // or the downloaded books of the series.
+    private suspend fun findSibling(bookId: KomgaBookId, forward: Boolean): KomeliaBook? {
+        return try {
+            if (forward) getNextBook(bookId) else getPreviousBook(bookId)
+        } catch (e: Exception) {
+            if (!e.isNetworkError()) throw e
+            when (bookSiblingsContext) {
+                is BookSiblingsContext.ReadList -> {
+                    val index = readListBooks.indexOfFirst { it.id == bookId }
+                    if (index == -1) throw e
+                    readListBooks.getOrNull(if (forward) index + 1 else index - 1)
+                }
+
+                BookSiblingsContext.Series -> {
+                    val sibling = offlineBookApi?.let {
+                        if (forward) it.getBookSiblingNext(bookId) else it.getBookSiblingPrevious(bookId)
+                    }
+                    sibling ?: throw e
+                }
+            }
+        }
+    }
+
+    private suspend fun loadSiblingPages(bookId: KomgaBookId): List<PageMetadata> {
+        return try {
+            loadBookPages(bookId)
+        } catch (e: Exception) {
+            if (!e.isNetworkError() || offlineBookApi == null) throw e
+            try {
+                loadBookPages(bookId, offlineBookApi)
+            } catch (offlineError: CancellationException) {
+                throw offlineError
+            } catch (_: Exception) {
+                throw e // not downloaded
+            }
+        }
+    }
+
+    private suspend fun loadReadListBooks() {
+        if (bookSiblingsContext !is BookSiblingsContext.ReadList) return
+        try {
+            readListBooks = retryOnNetworkError(maxDelay = 60.seconds) {
+                readListApi.getBooksForReadList(
+                    id = bookSiblingsContext.id,
+                    pageRequest = KomgaPageRequest(unpaged = true)
+                ).content
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn(e) { "Could not load the books of the read list" }
+        }
+    }
+
+    fun onProgressChange(page: Int) {
         readProgressPage.value = page
 
         if (markReadProgress) {
-            appNotifications.runCatchingToNotifications {
-                val currentBook = requireNotNull(booksState.value?.currentBook)
-                pendingReadProgress.update { it + (currentBook.id to page) }
-            }
+            val currentBook = booksState.value?.currentBook ?: return
+            pendingReadProgress.update { it + (currentBook.id to page) }
         }
     }
 
