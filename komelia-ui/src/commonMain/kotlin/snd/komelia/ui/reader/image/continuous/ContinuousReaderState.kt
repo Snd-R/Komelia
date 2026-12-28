@@ -49,6 +49,7 @@ import snd.komelia.image.ReaderImage
 import snd.komelia.image.ReaderImage.PageId
 import snd.komelia.image.ReaderImageFactory
 import snd.komelia.image.ReaderImageResult
+import snd.komelia.ui.reader.image.common.isReusable
 import snd.komelia.komga.api.model.KomeliaBook
 import snd.komelia.settings.ImageReaderSettingsRepository
 import snd.komelia.settings.model.ContinuousReadingDirection
@@ -56,6 +57,7 @@ import snd.komelia.settings.model.ContinuousReadingDirection.LEFT_TO_RIGHT
 import snd.komelia.settings.model.ContinuousReadingDirection.RIGHT_TO_LEFT
 import snd.komelia.settings.model.ContinuousReadingDirection.TOP_TO_BOTTOM
 import snd.komelia.ui.reader.image.PageMetadata
+import snd.komelia.ui.reader.image.BookState
 import snd.komelia.ui.reader.image.ReaderState
 import snd.komelia.ui.reader.image.ScreenScaleState
 import snd.komga.client.book.KomgaBookId
@@ -155,6 +157,9 @@ class ContinuousReaderState(
                         }
                     }
 
+                    // same book, its neighbours became known
+                    currentBook?.id == newState.currentBook.id -> addMissingNeighbours(newState)
+
                     wasPreviousBookLoaded -> {
                         val isNew = newState.previousBook != null
                                 && currentIntervals.none { it.book.id == newState.previousBook.id }
@@ -231,6 +236,22 @@ class ContinuousReaderState(
             }.launchIn(stateScope)
 
         imageDisplayFlow.drop(1).onEach { pageChangeFlow.emit(Unit) }.launchIn(stateScope)
+    }
+
+    private suspend fun addMissingNeighbours(state: BookState) {
+        val intervals = pageIntervals.value
+        val index = currentIntervalIndex.value
+        val previous = state.previousBook
+            ?.takeIf { index == 0 && intervals.none { interval -> interval.book.id == it.id } }
+            // can only prepend 130 elements without losing current items position
+            ?.let { BookPagesInterval(it, state.previousBookPages.takeLast(100)) }
+        val next = state.nextBook
+            ?.takeIf { index == intervals.lastIndex && intervals.none { interval -> interval.book.id == it.id } }
+            ?.let { BookPagesInterval(it, state.nextBookPages) }
+        if (previous == null && next == null) return
+
+        pageIntervals.value = listOfNotNull(previous) + intervals + listOfNotNull(next)
+        if (previous != null) currentIntervalIndex.value = index + 1
     }
 
     fun stop() {
@@ -411,7 +432,7 @@ class ContinuousReaderState(
         val pageId = requestPage.toPageId()
         val cached = imageCache.get(pageId)
 
-        val job = if (cached != null && !cached.isCancelled) cached
+        val job = if (cached != null && cached.isReusable { it }) cached
         else imageLoadScope.async { imageLoader.loadReaderImage(requestPage.bookId, requestPage.pageNumber) }
             .also { imageCache.put(pageId, it) }
 

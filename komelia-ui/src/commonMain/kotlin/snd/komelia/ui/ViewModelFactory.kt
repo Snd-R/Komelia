@@ -248,6 +248,7 @@ class ViewModelFactory(
             bookApi = komgaApi.bookApi,
             seriesApi = komgaApi.seriesApi,
             readListApi = komgaApi.readListApi,
+            offlineBookApi = dependencies.offlineDependencies?.komgaApi?.bookApi,
             navigator = navigator,
             appNotifications = dependencies.appNotifications,
             readerSettingsRepository = appRepositories.imageReaderSettingsRepository,

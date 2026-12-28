@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -31,6 +33,7 @@ import snd.komelia.AppNotifications
 import snd.komelia.image.BookImageLoader
 import snd.komelia.image.ReaderImage.PageId
 import snd.komelia.image.ReaderImageResult
+import snd.komelia.ui.reader.image.common.isReusable
 import snd.komelia.komga.api.model.KomeliaBook
 import snd.komelia.settings.ImageReaderSettingsRepository
 import snd.komelia.settings.model.LayoutScaleType
@@ -126,6 +129,8 @@ class PagedReaderState(
 
         readerState.booksState
             .filterNotNull()
+            .onEach { updateTransitionPage(it) }
+            .distinctUntilChangedBy { it.currentBook.id }
             .onEach { newBook -> onNewBookLoaded(newBook) }
             .launchIn(stateScope)
     }
@@ -205,6 +210,17 @@ class PagedReaderState(
                 )
                 xOffset += maxPageSize.width
 
+            }
+        }
+    }
+
+    // the neighbouring books can become known while the start or end page is already shown
+    private fun updateTransitionPage(bookState: BookState) {
+        transitionPage.update { page ->
+            when (page) {
+                is BookEnd if page.currentBook.id == bookState.currentBook.id -> page.copy(nextBook = bookState.nextBook)
+                is BookStart if page.currentBook.id == bookState.currentBook.id -> page.copy(previousBook = bookState.previousBook)
+                else -> page
             }
         }
     }
@@ -341,7 +357,7 @@ class PagedReaderState(
             val pageId = meta.toPageId()
             val cached = imageCache.get(pageId)
 
-            if (cached != null && !cached.isCancelled) cached
+            if (cached != null && cached.isReusable { it.imageResult }) cached
             else pageLoadScope.async {
                 val imageResult = imageLoader.loadReaderImage(meta.bookId, meta.pageNumber)
                 Page(meta, imageResult)

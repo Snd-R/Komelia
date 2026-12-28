@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -35,6 +36,7 @@ import snd.komelia.image.ImageRect
 import snd.komelia.image.KomeliaPanelDetector
 import snd.komelia.image.ReaderImage.PageId
 import snd.komelia.image.ReaderImageResult
+import snd.komelia.ui.reader.image.common.isReusable
 import snd.komelia.onnxruntime.OnnxRuntimeException
 import snd.komelia.settings.ImageReaderSettingsRepository
 import snd.komelia.settings.model.PagedReadingDirection
@@ -141,6 +143,8 @@ class PanelsReaderState(
 
         readerState.booksState
             .filterNotNull()
+            .onEach { updateTransitionPage(it) }
+            .distinctUntilChangedBy { it.currentBook.id }
             .onEach { newBook -> onNewBookLoaded(newBook) }
             .launchIn(stateScope)
     }
@@ -191,6 +195,17 @@ class PanelsReaderState(
                 zoomFactor = zoomFactor,
                 maxDisplaySize = maxPageSize
             )
+        }
+    }
+
+    // the neighbouring books can become known while the start or end page is already shown
+    private fun updateTransitionPage(bookState: BookState) {
+        transitionPage.update { page ->
+            when (page) {
+                is BookEnd if page.currentBook.id == bookState.currentBook.id -> page.copy(nextBook = bookState.nextBook)
+                is BookStart if page.currentBook.id == bookState.currentBook.id -> page.copy(previousBook = bookState.previousBook)
+                else -> page
+            }
         }
     }
 
@@ -409,7 +424,7 @@ class PanelsReaderState(
     private fun launchDownload(meta: PageMetadata): Deferred<PanelsPage> {
         val pageId = meta.toPageId()
         val cached = imageCache.get(pageId)
-        if (cached != null && !cached.isCancelled) return cached
+        if (cached != null && cached.isReusable { it.imageResult }) return cached
 
         val loadJob: Deferred<PanelsPage> = pageLoadScope.async {
             val imageResult = imageLoader.loadReaderImage(meta.bookId, meta.pageNumber)

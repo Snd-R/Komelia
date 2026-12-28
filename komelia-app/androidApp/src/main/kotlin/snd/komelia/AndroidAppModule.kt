@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.io.files.Path
 import okhttp3.Cache
 import okhttp3.OkHttpClient
+import snd.komelia.http.installNetworkRetry
 import snd.komelia.db.AppSettings
 import snd.komelia.db.EpubReaderSettings
 import snd.komelia.db.ExposedTransactionTemplate
@@ -241,9 +242,10 @@ class AndroidAppModule(
             }
             install(HttpTimeout) {
                 requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
-                connectTimeoutMillis = 30_000
+                connectTimeoutMillis = 10_000
                 socketTimeoutMillis = 30_000
             }
+            installNetworkRetry()
         }
 
     }
