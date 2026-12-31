@@ -717,4 +717,7 @@
     <string name="reader_paged_reading_direction_right_to_left">Derecha a izquierda</string>
     <string name="reader_paged_layout">Distribución de la página</string>
     <string name="reader_paged_layout_single_page">Una página</string>
+    <string name="home_filter_default_on_deck">Disponible</string>
+    <string name="reader_paged_offset_pages">Páginas desplazadas</string>
+    <string name="reader_continuous_side_padding">Relleno lateral</string>
 </resources>
